@@ -5,7 +5,7 @@ const {
   saveClothingItem,
   getUserClothingItems,
   getUserClothingImage
-} = require('../services/clothingService');
+} = require('../../services/clothingService');
 
 const userId = '123456789012345678901234';
 const clothingId = 'abcdefabcdefabcdefabcdef';

@@ -1,9 +1,9 @@
 const { test, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
-const { saveWardrobeItem, getUserWardrobe } = require('../services/wardrobeService');
-const { generateOutfits } = require('../services/outfitService');
-const { parseOutfitRequest } = require('../utils/outfitGeneration');
+const { saveWardrobeItem, getUserWardrobe } = require('../../services/wardrobeService');
+const { generateOutfits } = require('../../services/outfitService');
+const { parseOutfitRequest } = require('../../utils/outfitGeneration');
 
 const owner = '123456789012345678901234';
 const other = '123456789012345678901235';
@@ -74,11 +74,11 @@ test('invalid analysis, extra fields and spoofed ownership never reach the datab
 test('HTTP save/list require authentication and use the JWT owner', async () => {
   process.env.JWT_SECRET = 'wardrobe-test-only-secret';
   const express = require('express');
-  const { createToken } = require('../middleware/tokenAuth');
-  const { errorHandler } = require('../middleware/errorHandler');
+  const { createToken } = require('../../middleware/tokenAuth');
+  const { errorHandler } = require('../../middleware/errorHandler');
   const app = express();
   app.use(express.json());
-  app.use('/api/clothing', require('../routes/clothing'));
+  app.use('/api/clothing', require('../../routes/clothing'));
   app.use(errorHandler);
   const { records, stub } = memoryCollection();
   const server = app.listen(0, '127.0.0.1');

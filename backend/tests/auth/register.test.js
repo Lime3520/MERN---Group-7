@@ -4,9 +4,9 @@ process.env.FRONTEND_URL ||= 'http://localhost:3000';
 const { test, mock } = require('node:test');
 const assert = require('node:assert/strict');
 
-const User = require('../mongoosemodels/User');
-const emailService = require('../config/email');
-const { register } = require('../controllers/authController');
+const User = require('../../mongoosemodels/User');
+const emailService = require('../../config/email');
+const { register } = require('../../controllers/authController');
 
 function createResponse() {
   return {

@@ -3,9 +3,9 @@ const { test, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const express = require('express');
-const gemini = require('../config/gemini');
-const { createToken } = require('../middleware/tokenAuth');
-const { errorHandler } = require('../middleware/errorHandler');
+const gemini = require('../../config/gemini');
+const { createToken } = require('../../middleware/tokenAuth');
+const { errorHandler } = require('../../middleware/errorHandler');
 
 const owner = '123456789012345678901234';
 const other = '123456789012345678901235';
@@ -45,8 +45,8 @@ test('automatic upload saves a photo after fallback, scopes image access and fee
     async findOne({ _id, userId }) { return records.find(item => item._id.equals(_id) && item.userId.equals(userId)); }
   }));
   const app = express(); app.use(express.json());
-  app.use('/api/clothing', require('../routes/clothing'));
-  app.use('/api/outfits', require('../routes/outfits'));
+  app.use('/api/clothing', require('../../routes/clothing'));
+  app.use('/api/outfits', require('../../routes/outfits'));
   app.use(errorHandler);
   const server = app.listen(0, '127.0.0.1');
   try {

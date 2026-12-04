@@ -3,8 +3,8 @@ process.env.JWT_SECRET ||= 'auth-login-test-secret';
 const { test, mock } = require('node:test');
 const assert = require('node:assert/strict');
 
-const User = require('../mongoosemodels/User');
-const { login } = require('../controllers/authController');
+const User = require('../../mongoosemodels/User');
+const { login } = require('../../controllers/authController');
 
 function createResponse() {
   return {

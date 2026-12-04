@@ -4,8 +4,8 @@ process.env.GOOGLE_CLIENT_ID ||= 'google-login-test-client-id';
 const { test, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { OAuth2Client } = require('google-auth-library');
-const User = require('../mongoosemodels/User');
-const { googleLogin } = require('../controllers/authController');
+const User = require('../../mongoosemodels/User');
+const { googleLogin } = require('../../controllers/authController');
 
 function createResponse() {
   return {

@@ -6,9 +6,9 @@ const {
   parseOutfitRequest,
   compactWardrobe,
   validateOutfitResponse
-} = require('../utils/outfitGeneration');
-const { generateOutfits } = require('../services/outfitService');
-const { getUserWardrobe } = require('../services/wardrobeService');
+} = require('../../utils/outfitGeneration');
+const { generateOutfits } = require('../../services/outfitService');
+const { getUserWardrobe } = require('../../services/wardrobeService');
 
 const analysis = {
   name: 'Blue shirt', category: 'top', subcategory: 'shirt', intendedAudience: 'unisex',

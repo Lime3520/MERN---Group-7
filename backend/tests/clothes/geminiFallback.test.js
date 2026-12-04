@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { generateWithFallback } = require('../config/gemini');
+const { generateWithFallback } = require('../../config/gemini');
 
 const request = { contents: [{ inlineData: { mimeType: 'image/png', data: 'test' } }], config: { responseMimeType: 'application/json', responseJsonSchema: { type: 'object' } } };
 

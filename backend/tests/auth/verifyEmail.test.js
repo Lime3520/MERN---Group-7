@@ -1,9 +1,10 @@
+process.env.JWT_SECRET ||= 'auth-test-only-secret';
 const { test, mock } = require('node:test');
 const assert = require('node:assert/strict');
 
-const User = require('../mongoosemodels/User');
-const { verifyEmail } = require('../controllers/authController');
-const { hashToken } = require('../utils/tokenUtils');
+const User = require('../../mongoosemodels/User');
+const { verifyEmail } = require('../../controllers/authController');
+const { hashToken } = require('../../utils/tokenUtils');
 
 function createResponse() {
   return {
