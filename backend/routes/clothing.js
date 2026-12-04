@@ -1,6 +1,12 @@
 const express = require('express');
 const multer = require('multer');
-const { analyzeClothingImage } = require('../controllers/clothingController');
+const {
+  analyzeClothingImage,
+  listClothingItems,
+  getClothingImage,
+  saveClothingMetadata,
+  deleteClothingItem
+} = require('../controllers/clothingController');
 const { requireAuth } = require('../middleware/tokenAuth');
 
 const router = express.Router();
@@ -27,7 +33,10 @@ const upload = multer({
   }
 });
 
+router.post('/', requireAuth, saveClothingMetadata);
+router.get('/', requireAuth, listClothingItems);
+router.get('/:id/image', requireAuth, getClothingImage);
+router.delete('/:id', requireAuth, deleteClothingItem);
 router.post('/analyze', requireAuth, upload.single('image'), analyzeClothingImage);
 
 module.exports = router;
-
