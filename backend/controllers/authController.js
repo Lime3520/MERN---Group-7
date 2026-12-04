@@ -6,7 +6,7 @@ const validator = require('validator'); // Used to validate the REGEX format of 
 const { createToken } = require('../middleware/tokenAuth'); // Used to create and validate authenticated session tokens after successful login (Stay logged in)
 const { verifyGoogleIdToken } = require('../config/googleAuth');
 const { generateToken, hashToken } = require('../utils/tokenUtils'); // Used to generate tokens and hashed tokens for general usage (Email verification/Password Resets)
-const { sendEmail } = require('../config/email'); // Used to send emails to the user through the Resend Service
+const emailService = require('../config/email'); // Used to send emails to the user through the Resend Service
 const { verificationEmail, passwordResetEmail } = require('../utils/emailTemplates'); // Import the email template for verification email
 
 // POST /api/auth/register
@@ -83,7 +83,7 @@ exports.register = async (req, res, next) => {
         const emailContent = verificationEmail(verificationUrl);
 
         // Send the verification email.
-        await sendEmail({
+        await emailService.sendEmail({
             to: user.email,
             subject: emailContent.subject,
             html: emailContent.html,
@@ -208,7 +208,7 @@ exports.forgotPassword = async (req, res, next) => {
         const emailContent = passwordResetEmail(resetUrl);
 
         // Send the password reset email through Resend.
-        await sendEmail({
+        await emailService.sendEmail({
             to: user.email,
             subject: emailContent.subject,
             html: emailContent.html,
