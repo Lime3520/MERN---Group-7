@@ -27,3 +27,38 @@ exports.getUserWardrobe = async (userId) => {
 
   return items;
 };
+
+exports.getUserWardrobeItems = async (userId, clothingIds) => {
+  if (typeof userId !== 'string' || !/^[a-f\d]{24}$/i.test(userId)) {
+    const error = new Error('Invalid authenticated user ID');
+    error.statusCode = 401;
+    throw error;
+  }
+
+  const items = await mongoose.connection.collection('clothingitems')
+    .find({
+      userId: new mongoose.Types.ObjectId(userId),
+      _id: { $in: clothingIds.map((id) => new mongoose.Types.ObjectId(id)) }
+    }, {
+      projection: { _id: 1, analysis: 1, image: 1, mimeType: 1 }
+    })
+    .toArray();
+  const itemsById = new Map(items.map((item) => [String(item._id), item]));
+
+  if (clothingIds.some((id) => !itemsById.has(id))) {
+    const error = new Error('One or more clothing items were not found in your wardrobe');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  return clothingIds.map((id) => {
+    const item = itemsById.get(id);
+    const image = Buffer.isBuffer(item.image) ? item.image : item.image?.value?.(true);
+    if (!Buffer.isBuffer(image)) {
+      const error = new Error('A selected clothing photo is unavailable');
+      error.statusCode = 422;
+      throw error;
+    }
+    return { ...item, image };
+  });
+};

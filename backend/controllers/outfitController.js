@@ -1,6 +1,6 @@
-const { getUserWardrobe } = require('../services/wardrobeService');
-const { generateOutfits } = require('../services/outfitService');
-const { parseOutfitRequest } = require('../utils/outfitGeneration');
+const { getUserWardrobe, getUserWardrobeItems } = require('../services/wardrobeService');
+const { generateOutfits, generateOutfitImage } = require('../services/outfitService');
+const { parseOutfitRequest, parseOutfitImageRequest } = require('../utils/outfitGeneration');
 
 // POST /api/outfits/generate — recommendations only; no database writes.
 exports.generateOutfitSuggestions = async (req, res, next) => {
@@ -10,6 +10,21 @@ exports.generateOutfitSuggestions = async (req, res, next) => {
     const wardrobe = await getUserWardrobe(req.userId);
     const result = await generateOutfits(wardrobe, preferences);
     return res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.generateOutfitPreview = async (req, res, next) => {
+  try {
+    const { clothingIds } = parseOutfitImageRequest(req.body);
+    const items = await getUserWardrobeItems(req.userId, clothingIds);
+    const { image, mimeType } = await generateOutfitImage(items);
+    return res
+      .set('Cache-Control', 'private, no-store')
+      .set('X-Content-Type-Options', 'nosniff')
+      .type(mimeType)
+      .send(image);
   } catch (error) {
     next(error);
   }

@@ -4,7 +4,8 @@ const mongoose = require('mongoose');
 const {
   saveClothingItem,
   getUserClothingItems,
-  getUserClothingImage
+  getUserClothingImage,
+  deleteUserClothingItem
 } = require('../services/clothingService');
 
 const userId = '123456789012345678901234';
@@ -96,6 +97,30 @@ test('photo retrieval requires both a valid clothing ID and its owner', async ()
     assert.equal(stub.mock.callCount(), 1);
     shouldFind = false;
     await assert.rejects(getUserClothingImage(userId, clothingId), { statusCode: 404 });
+  } finally {
+    stub.mock.restore();
+  }
+});
+
+test('photo deletion requires a valid ID and only deletes an item owned by the user', async () => {
+  let shouldDelete = true;
+  const stub = mock.method(mongoose.connection, 'collection', (name) => {
+    assert.equal(name, 'clothingitems');
+    return {
+      async deleteOne(filter) {
+        assert.equal(filter._id.toHexString(), clothingId);
+        assert.equal(filter.userId.toHexString(), userId);
+        return { deletedCount: shouldDelete ? 1 : 0 };
+      }
+    };
+  });
+
+  try {
+    assert.equal(await deleteUserClothingItem(userId, clothingId), undefined);
+    await assert.rejects(deleteUserClothingItem(userId, 'invalid'), { statusCode: 400 });
+    await assert.rejects(deleteUserClothingItem('not-an-id', clothingId), { statusCode: 401 });
+    shouldDelete = false;
+    await assert.rejects(deleteUserClothingItem(userId, clothingId), { statusCode: 404 });
   } finally {
     stub.mock.restore();
   }

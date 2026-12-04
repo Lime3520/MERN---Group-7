@@ -19,7 +19,7 @@ The authenticated user's records are stored in the `clothingitems` collection:
 
 Ownership always comes from the verified JWT, not a request parameter. `GET /api/clothing` lists the authenticated user's analyses and metadata. `GET /api/clothing/:id/image` returns an image only when that record belongs to the authenticated user. `services/wardrobeService.js` reads the same collection for outfit generation. An index on `userId` is recommended for production scale.
 
-The initial limit is 200 stored items per wardrobe; larger wardrobes receive 422 rather than silently truncating. Photos are sent to Gemini for clothing analysis; outfit generation uses saved metadata and does not send images again.
+The initial limit is 200 stored items per wardrobe; larger wardrobes receive 422 rather than silently truncating. Photos are sent to Gemini for clothing analysis; outfit suggestions use saved metadata and do not send images again.
 
 ## Outfit suggestions
 
@@ -73,6 +73,16 @@ Illustrative response when only one suitable combination exists:
 IDs reference existing database clothing records; names/explanations are AI-generated. Clients match IDs against wardrobe data to display saved photos. The server validates structure, result count, IDs belonging to the supplied wardrobe, repeated IDs within an outfit, and duplicate outfit combinations.
 
 Fewer than the requested number is valid when accompanied by a message. If no suitable combinations exist, `outfits: []` plus a message is a successful 200 response. Errors: 400 invalid request, 401 missing/invalid authentication, 422 empty/unusable or oversized wardrobe, 502 Gemini failure or invalid AI output.
+
+## Outfit image previews
+
+The client can request a preview for an individual suggestion with `POST /api/outfits/visualize`:
+
+```json
+{ "clothingIds": ["000000000000000000000001", "000000000000000000000002"] }
+```
+
+The endpoint verifies that every clothing ID belongs to the authenticated user, sends those saved garment photos as references to Gemini’s `gemini-nano-banana-2.1` image model, and returns the generated image bytes. The prompt requests a full-body androgynous mannequin with a featureless gray head and no hair, wearing only the referenced garments against a plain gray background. The generated preview is not persisted. Set `GEMINI_IMAGE_MODEL` to override the default image model. Reference photos must total no more than 14 MiB; invalid requests receive 400, photos not owned by the user receive 404, oversized photos receive 413, and generation failures receive 502.
 
 ## Validation
 

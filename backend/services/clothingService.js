@@ -75,3 +75,22 @@ exports.getUserClothingImage = async (userId, clothingId) => {
 
   return { image, mimeType: item.mimeType };
 };
+
+exports.deleteUserClothingItem = async (userId, clothingId) => {
+  if (!isValidObjectId(clothingId)) {
+    const error = new Error('Invalid clothing item ID');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const result = await mongoose.connection.collection('clothingitems').deleteOne({
+    _id: new mongoose.Types.ObjectId(clothingId),
+    userId: getUserId(userId)
+  });
+
+  if (result.deletedCount === 0) {
+    const error = new Error('Clothing item not found');
+    error.statusCode = 404;
+    throw error;
+  }
+};

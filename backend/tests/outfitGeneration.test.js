@@ -4,11 +4,12 @@ const mongoose = require('mongoose');
 const {
   STYLE_PRESETS,
   parseOutfitRequest,
+  parseOutfitImageRequest,
   compactWardrobe,
   validateOutfitResponse
 } = require('../utils/outfitGeneration');
-const { generateOutfits } = require('../services/outfitService');
-const { getUserWardrobe } = require('../services/wardrobeService');
+const { generateOutfits, generateOutfitImage } = require('../services/outfitService');
+const { getUserWardrobe, getUserWardrobeItems } = require('../services/wardrobeService');
 
 const analysis = {
   name: 'Blue shirt', category: 'top', subcategory: 'shirt', intendedAudience: 'unisex',
@@ -49,6 +50,24 @@ test('requests reject invalid input and caller-supplied ownership', () => {
   }
 });
 
+test('outfit image requests accept unique clothing IDs and reject malformed IDs', () => {
+  const firstId = 'abcdefabcdefabcdefabcdef';
+  const secondId = '123456789012345678901234';
+  assert.deepEqual(parseOutfitImageRequest({ clothingIds: [firstId.toUpperCase(), secondId] }), {
+    clothingIds: [firstId, secondId]
+  });
+  for (const body of [
+    {},
+    { clothingIds: [] },
+    { clothingIds: ['invalid'] },
+    { clothingIds: [firstId, firstId.toUpperCase()] },
+    { clothingIds: Array(13).fill(firstId) },
+    { clothingIds: [firstId], userId: 'another-user' }
+  ]) {
+    assert.throws(() => parseOutfitImageRequest(body), { statusCode: 400 });
+  }
+});
+
 test('compaction excludes invalid analysis, images and unrelated fields', () => {
   const compact = compactWardrobe([
     { ...items[0], imageUrl: 'private-url', userId: 'private-user' },
@@ -74,6 +93,52 @@ test('service sends preferences and wardrobe in one structured Gemini call', asy
   } } };
   assert.deepEqual(await generateOutfits(items, preferences, client), result());
   assert.equal(calls, 1);
+});
+
+test('image service sends selected garment photos and returns generated image bytes', async () => {
+  const image = Buffer.from('wardrobe-photo');
+  const generated = Buffer.from('generated-preview');
+  const client = { interactions: { create: async (request, options) => {
+    assert.equal(request.model, 'gemini-nano-banana-2.1');
+    assert.deepEqual(request.response_modalities, ['image']);
+    assert.equal(request.input.length, 2);
+    assert.equal(request.input[0].type, 'text');
+    assert.match(request.input[0].text, /featureless, matte gray head/);
+    assert.deepEqual(request.input[1], {
+      type: 'image',
+      mime_type: 'image/jpeg',
+      data: image.toString('base64')
+    });
+    assert.equal(options.timeout_ms, 90000);
+    return {
+      output_image: {
+        data: generated.toString('base64'),
+        mime_type: 'image/jpeg'
+      }
+    };
+  } } };
+
+  assert.deepEqual(await generateOutfitImage([{
+    image,
+    mimeType: 'image/jpeg',
+    analysis
+  }], client), { image: generated, mimeType: 'image/jpeg' });
+});
+
+test('image service surfaces missing garment photos and provider failures', async () => {
+  await assert.rejects(generateOutfitImage([{
+    image: 'not-a-buffer', mimeType: 'image/jpeg', analysis
+  }], {}), { statusCode: 422 });
+
+  const broken = { interactions: { create: async () => { throw new Error('private provider details'); } } };
+  await assert.rejects(generateOutfitImage([{
+    image: Buffer.from('photo'), mimeType: 'image/jpeg', analysis
+  }], broken), (error) => {
+    assert.equal(error.statusCode, 502);
+    assert.equal(error.message, 'Gemini could not generate an outfit image. Please try again.');
+    assert.equal(error.cause.message, 'private provider details');
+    return true;
+  });
 });
 
 test('empty or invalid wardrobes do not call Gemini', async () => {
@@ -145,5 +210,34 @@ test('database adapter scopes reads to the authenticated ObjectId and limits res
     assert.equal(stub.mock.callCount(), 1);
     cursor.toArray = async () => Array(201).fill(items[0]);
     await assert.rejects(getUserWardrobe(userId), { statusCode: 422 });
+  } finally { stub.mock.restore(); }
+});
+
+test('image wardrobe lookup only returns the authenticated user’s photos in requested order', async () => {
+  const userId = '123456789012345678901234';
+  const firstId = 'abcdefabcdefabcdefabcdef';
+  const secondId = '000000000000000000000002';
+  let records = [
+    { _id: new mongoose.Types.ObjectId(secondId), image: Buffer.from('second'), mimeType: 'image/jpeg' },
+    { _id: new mongoose.Types.ObjectId(firstId), image: Buffer.from('first'), mimeType: 'image/png' }
+  ];
+  let expectedIds = [firstId, secondId];
+  const stub = mock.method(mongoose.connection, 'collection', (name) => {
+    assert.equal(name, 'clothingitems');
+    return { find(filter, options) {
+      assert.equal(filter.userId.toHexString(), userId);
+      assert.deepEqual(filter._id.$in.map(String), expectedIds);
+      assert.deepEqual(options.projection, { _id: 1, analysis: 1, image: 1, mimeType: 1 });
+      return { async toArray() { return records; } };
+    } };
+  });
+
+  try {
+    const result = await getUserWardrobeItems(userId, [firstId, secondId]);
+    assert.deepEqual(result.map((item) => item.image.toString()), ['first', 'second']);
+    expectedIds = [firstId];
+    records = [records[0]];
+    await assert.rejects(getUserWardrobeItems(userId, ['abcdefabcdefabcdefabcdef']), { statusCode: 404 });
+    await assert.rejects(getUserWardrobeItems('not-an-id', [firstId]), { statusCode: 401 });
   } finally { stub.mock.restore(); }
 });

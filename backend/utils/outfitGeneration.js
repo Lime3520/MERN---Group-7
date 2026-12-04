@@ -4,6 +4,7 @@ const STYLE_PRESETS = [
   'professional', 'casual', '2000s', 'streetwear',
   'formal', 'minimalist', 'vintage', 'sporty'
 ];
+const CLOTHING_ID_PATTERN = /^[a-f\d]{24}$/i;
 
 const fail = (message, statusCode = 400) => {
   const error = new Error(message);
@@ -43,6 +44,23 @@ const parseOutfitRequest = (body = {}) => {
     fail('prompt is required for specific suggestions');
   }
   return request;
+};
+
+const parseOutfitImageRequest = (body = {}) => {
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      Object.keys(body).some((key) => key !== 'clothingIds')) {
+    fail('Request body must contain only clothingIds');
+  }
+  const { clothingIds } = body;
+  if (!Array.isArray(clothingIds) || clothingIds.length < 1 || clothingIds.length > 12 ||
+      clothingIds.some((id) => typeof id !== 'string' || !CLOTHING_ID_PATTERN.test(id))) {
+    fail('clothingIds must contain 1 to 12 unique valid clothing IDs');
+  }
+  const normalizedIds = clothingIds.map((id) => id.toLowerCase());
+  if (new Set(normalizedIds).size !== normalizedIds.length) {
+    fail('clothingIds must contain 1 to 12 unique valid clothing IDs');
+  }
+  return { clothingIds: normalizedIds };
 };
 
 // Send only bounded attributes used for matching, never image bytes or account data.
@@ -115,6 +133,7 @@ const validateOutfitResponse = (value, wardrobe, count) => {
 module.exports = {
   STYLE_PRESETS,
   parseOutfitRequest,
+  parseOutfitImageRequest,
   compactWardrobe,
   outfitResponseSchema,
   validateOutfitResponse

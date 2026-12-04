@@ -1,5 +1,10 @@
 const { getGeminiClient } = require('../config/gemini');
-const { saveClothingItem, getUserClothingItems, getUserClothingImage } = require('../services/clothingService');
+const {
+  saveClothingItem,
+  getUserClothingItems,
+  getUserClothingImage,
+  deleteUserClothingItem
+} = require('../services/clothingService');
 const { clothingAnalysisSchema, validateClothingAnalysis } = require('../utils/clothingAnalysis');
 
 // POST /api/clothing/analyze
@@ -89,6 +94,15 @@ exports.getClothingImage = async (req, res, next) => {
       .set('X-Content-Type-Options', 'nosniff')
       .type(mimeType)
       .send(image);
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.deleteClothingItem = async (req, res, next) => {
+  try {
+    await deleteUserClothingItem(req.userId, req.params.id);
+    return res.status(204).end();
   } catch (error) {
     next(error);
   }

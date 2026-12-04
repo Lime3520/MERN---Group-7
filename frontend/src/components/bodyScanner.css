@@ -129,11 +129,19 @@
     text-align: center;
 }
 
+.closet-photo-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    margin: 0 0 36px;
+}
+
 .camera-launch {
     display: flex;
     width: 104px;
     height: 104px;
-    margin: 0 0 36px;
+    flex: 0 0 104px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -157,6 +165,40 @@
     outline-offset: 4px;
 }
 
+.closet-photo-input {
+    display: none;
+}
+
+.closet-photo-upload {
+    min-height: 48px;
+    padding: 12px 18px;
+    border: 1px solid #242424;
+    background: transparent;
+    color: #242424;
+    cursor: pointer;
+    font: inherit;
+    transition: background-color 160ms ease, color 160ms ease;
+}
+
+.closet-photo-upload:hover:not(:disabled) {
+    background: #242424;
+    color: #fff;
+}
+
+.closet-photo-upload:focus-visible {
+    outline: 3px solid #28578a;
+    outline-offset: 4px;
+}
+
+.closet-photo-upload:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.photo-upload-success {
+    color: #246337;
+}
+
 .camera-launch svg {
     width: 30px;
     height: 30px;
@@ -172,17 +214,33 @@
 
 .closet-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(140px, 170px));
     gap: 24px;
 }
 
 .closet-item {
     min-width: 0;
+    perspective: 700px;
+}
+
+.closet-item-frame {
+    position: relative;
+    padding: 10px 10px 14px;
+    background: #fff;
+    box-shadow: 0 4px 14px rgb(36 36 36 / 10%);
+    transform-origin: 50% 70%;
+    transition: transform 280ms ease, box-shadow 280ms ease;
+}
+
+.closet-item:hover .closet-item-frame,
+.closet-item:focus-within .closet-item-frame {
+    transform: rotate(1.5deg);
+    box-shadow: 0 10px 22px rgb(36 36 36 / 16%);
 }
 
 .closet-item-image {
     display: grid;
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 1;
     overflow: hidden;
     place-items: center;
     background: #e9e7e2;
@@ -191,7 +249,56 @@
 .closet-item-image img {
     width: 100%;
     height: 100%;
-    object-fit: contain;
+    object-fit: cover;
+}
+
+.closet-item-delete {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    display: grid;
+    width: 36px;
+    height: 36px;
+    padding: 8px;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: #111;
+    color: #fff;
+    cursor: pointer;
+    opacity: 0;
+    transform: scale(0.9);
+    transition: background-color 160ms ease, opacity 160ms ease, transform 160ms ease;
+}
+
+.closet-item:hover .closet-item-delete,
+.closet-item:focus-within .closet-item-delete {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.closet-item-delete:hover,
+.closet-item-delete:focus-visible,
+.closet-item-delete:active {
+    background: #d93030;
+}
+
+.closet-item-delete:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+.closet-item-delete:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.closet-item-delete svg {
+    width: 100%;
+    height: 100%;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-width: 2;
 }
 
 .closet-image-loading,
@@ -216,11 +323,7 @@
 }
 
 .closet-item-caption {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    padding-top: 12px;
+    padding: 12px 4px 0;
 }
 
 .closet-item-caption h2 {
@@ -229,10 +332,11 @@
     font-weight: 600;
 }
 
-.closet-item-caption span {
-    color: #777;
-    font-size: 0.78rem;
-    letter-spacing: 0.08em;
+@media (prefers-reduced-motion: reduce) {
+    .closet-item-frame,
+    .closet-item-delete {
+        transition: none;
+    }
 }
 
 .outfit-generator {
@@ -268,7 +372,8 @@
 }
 
 .outfit-controls select,
-.outfit-controls button {
+.outfit-controls button,
+.outfit-preview button {
     min-height: 42px;
     padding: 8px 12px;
     border: 1px solid #242424;
@@ -284,20 +389,38 @@
     cursor: pointer;
 }
 
-.outfit-controls button:hover:not(:disabled) {
+.outfit-preview button {
+    margin-top: 16px;
+    background: #242424;
+    color: #fff;
+    cursor: pointer;
+}
+
+.outfit-controls button:hover:not(:disabled),
+.outfit-preview button:hover:not(:disabled) {
     background: #fff;
     color: #242424;
 }
 
-.outfit-controls button:disabled {
+.outfit-controls button:disabled,
+.outfit-preview button:disabled {
     cursor: wait;
     opacity: 0.65;
 }
 
 .outfit-controls select:focus-visible,
-.outfit-controls button:focus-visible {
+.outfit-controls button:focus-visible,
+.outfit-preview button:focus-visible {
     outline: 2px solid #28578a;
     outline-offset: 3px;
+}
+
+.outfit-preview img {
+    display: block;
+    width: min(100%, 360px);
+    height: auto;
+    margin-top: 16px;
+    background: #e9e7e2;
 }
 
 .outfit-generator > .wardrobe-error,
@@ -348,7 +471,7 @@
     }
 
     .closet-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 170px));
         gap: 18px 12px;
     }
 

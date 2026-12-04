@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { getAuthorizationHeader } from '../utils/auth.js';
 import './bodyScanner.css';
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
@@ -25,7 +26,7 @@ function ClothingImage({ item }) {
         async function loadImage() {
             try {
                 const response = await fetch(`${apiBaseUrl}/clothing/${item.id}/image`, {
-                    headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` },
+                    headers: { Authorization: getAuthorizationHeader() },
                     signal: controller.signal,
                 });
                 if (!response.ok) {
@@ -57,6 +58,83 @@ function ClothingImage({ item }) {
         : <span aria-label="Loading photo" className="closet-image-loading" />;
 }
 
+function OutfitPreview({ outfit }) {
+    const [imageUrl, setImageUrl] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState('');
+    const requestRef = useRef(null);
+    const imageUrlRef = useRef('');
+
+    useEffect(() => () => {
+        requestRef.current?.abort();
+        requestRef.current = null;
+        if (imageUrlRef.current) {
+            URL.revokeObjectURL(imageUrlRef.current);
+        }
+    }, []);
+
+    async function generatePreview() {
+        const controller = new AbortController();
+        requestRef.current = controller;
+        setIsLoading(true);
+        setError('');
+
+        try {
+            const response = await fetch(`${apiBaseUrl}/outfits/visualize`, {
+                method: 'POST',
+                headers: {
+                    Authorization: getAuthorizationHeader(),
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ clothingIds: outfit.clothingIds }),
+                signal: controller.signal,
+            });
+
+            if (!response.ok) {
+                const result = await response.json().catch(() => ({}));
+                throw new Error(result.error || 'The outfit image could not be generated.');
+            }
+
+            const image = await response.blob();
+            if (!image.type.startsWith('image/') || image.size === 0) {
+                throw new Error('The server returned an invalid outfit image.');
+            }
+
+            if (imageUrlRef.current) {
+                URL.revokeObjectURL(imageUrlRef.current);
+            }
+            imageUrlRef.current = URL.createObjectURL(image);
+            setImageUrl(imageUrlRef.current);
+        } catch (requestError) {
+            if (requestError.name !== 'AbortError') {
+                setError(requestError instanceof TypeError
+                    ? 'Could not connect to the server. Try generating the image again.'
+                    : requestError.message);
+            }
+        } finally {
+            if (requestRef.current === controller) {
+                requestRef.current = null;
+                setIsLoading(false);
+            }
+        }
+    }
+
+    return (
+        <div className="outfit-preview">
+            <button disabled={isLoading} onClick={generatePreview} type="button">
+                {isLoading ? 'Creating preview…' : imageUrl ? 'Regenerate model preview' : 'Generate model preview'}
+            </button>
+            {error && <p aria-live="assertive" className="wardrobe-error">{error}</p>}
+            {imageUrl && (
+                <img
+                    alt={`${outfit.name} on a gray, hairless androgynous mannequin`}
+                    src={imageUrl}
+                />
+            )}
+        </div>
+    );
+}
+
 function BodyScanner() {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [username] = useState(() => sessionStorage.getItem('authUsername') || 'Account');
@@ -67,7 +145,12 @@ function BodyScanner() {
     const [outfitStatus, setOutfitStatus] = useState('idle');
     const [outfitError, setOutfitError] = useState('');
     const [outfitResult, setOutfitResult] = useState(null);
+    const [deletingItemId, setDeletingItemId] = useState('');
+    const [deleteError, setDeleteError] = useState('');
     const accountRef = useRef(null);
+    const uploadInputRef = useRef(null);
+    const [uploadStatus, setUploadStatus] = useState('idle');
+    const [uploadError, setUploadError] = useState('');
 
     useEffect(() => {
         const controller = new AbortController();
@@ -75,7 +158,7 @@ function BodyScanner() {
         async function loadWardrobe() {
             try {
                 const response = await fetch(`${apiBaseUrl}/clothing`, {
-                    headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` },
+                    headers: { Authorization: getAuthorizationHeader() },
                     signal: controller.signal,
                 });
                 const result = await response.json().catch(() => ({}));
@@ -142,7 +225,7 @@ function BodyScanner() {
             const response = await fetch(`${apiBaseUrl}/outfits/generate`, {
                 method: 'POST',
                 headers: {
-                    Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}`,
+                    Authorization: getAuthorizationHeader(),
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({ mode: 'random', style: stylePreset, count: 3 }),
@@ -160,6 +243,74 @@ function BodyScanner() {
                 ? 'Could not connect to the server. Check your connection and try again.'
                 : error.message);
             setOutfitStatus('error');
+        }
+    }
+
+    async function uploadDevicePhoto(event) {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+
+        setUploadStatus('uploading');
+        setUploadError('');
+        const formData = new FormData();
+        formData.append('image', file);
+
+        try {
+            const response = await fetch(`${apiBaseUrl}/clothing/analyze`, {
+                method: 'POST',
+                headers: {Authorization: getAuthorizationHeader() },
+                body: formData,
+            });
+            const result = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                throw new Error(result.error || result.message || 'The photo could not be analyzed and saved.');
+            }
+            if (!result.analysis || !result.clothing?.id) {
+                throw new Error('The server returned an invalid photo analysis response.');
+            }
+
+            setClothingItems((items) => [{
+                id: result.clothing.id,
+                analysis: result.analysis,
+                mimeType: file.type,
+                createdAt: result.clothing.createdAt,
+            }, ...items]);
+            setWardrobeStatus('loaded');
+            setWardrobeError('');
+            setUploadStatus('saved');
+        } catch (error) {
+            setUploadError(error instanceof TypeError
+                ? 'Could not connect to the server. Check your connection and try uploading again.'
+                : error.message);
+            setUploadStatus('error');
+        }
+    }
+
+    async function deleteClothingItem(item) {
+        setDeletingItemId(item.id);
+        setDeleteError('');
+
+        try {
+            const response = await fetch(`${apiBaseUrl}/clothing/${item.id}`, {
+                method: 'DELETE',
+                headers: { Authorization: getAuthorizationHeader() },
+            });
+
+            if (!response.ok) {
+                const result = await response.json().catch(() => ({}));
+                throw new Error(result.error || 'The photo could not be deleted.');
+            }
+
+            setClothingItems((items) => items.filter((clothing) => clothing.id !== item.id));
+            setOutfitResult(null);
+        } catch (error) {
+            setDeleteError(error instanceof TypeError
+                ? 'Could not connect to the server. Check your connection and try deleting the photo again.'
+                : error.message);
+        } finally {
+            setDeletingItemId('');
         }
     }
 
@@ -193,29 +344,64 @@ function BodyScanner() {
                     <h1 id="closet-title">My Closet</h1>
                     <p className="closet-description">Your saved clothing and AI-powered outfit ideas.</p>
                 </header>
-                <a aria-label="Open camera to take a photo" className="camera-launch" href="/camera">
-                    <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
-                        <path d="M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z" />
-                        <circle cx="12" cy="13" r="3.5" />
-                    </svg>
-                    <span>Take a photo</span>
-                </a>
+                <div className="closet-photo-actions">
+                    <a aria-label="Open camera to take a photo" className="camera-launch" href="/camera">
+                        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+                            <path d="M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z" />
+                            <circle cx="12" cy="13" r="3.5" />
+                        </svg>
+                        <span>Take a photo</span>
+                    </a>
+                    <input
+                        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                        aria-label="Upload a clothing photo from your device"
+                        className="closet-photo-input"
+                        onChange={uploadDevicePhoto}
+                        ref={uploadInputRef}
+                        type="file"
+                    />
+                    <button
+                        className="closet-photo-upload"
+                        disabled={uploadStatus === 'uploading'}
+                        onClick={() => uploadInputRef.current?.click()}
+                        type="button"
+                    >
+                        {uploadStatus === 'uploading' ? 'Analyzing photo…' : 'upload photo from device'}
+                    </button>
+                </div>
+                {uploadError && <p aria-live="assertive" className="wardrobe-error">{uploadError}</p>}
+                {uploadStatus === 'saved' && (
+                    <p aria-live="polite" className="photo-upload-success">Photo analyzed and saved to your wardrobe.</p>
+                )}
                 {wardrobeStatus === 'loading' && <p aria-live="polite">Loading your wardrobe…</p>}
                 {wardrobeStatus === 'error' && <p aria-live="assertive" className="wardrobe-error">{wardrobeError}</p>}
+                {deleteError && <p aria-live="assertive" className="wardrobe-error">{deleteError}</p>}
                 {wardrobeStatus === 'loaded' && clothingItems.length === 0 && (
                     <p className="wardrobe-empty">Your wardrobe is empty. Take a photo of a clothing item to get started.</p>
                 )}
                 {clothingItems.length > 0 && (
                     <>
                         <div className="closet-grid">
-                            {clothingItems.map((item, index) => (
+                            {clothingItems.map((item) => (
                                 <article className="closet-item" key={item.id}>
-                                    <div className="closet-item-image">
-                                        <ClothingImage item={item} />
-                                    </div>
-                                    <div className="closet-item-caption">
-                                        <h2>{item.analysis.name}</h2>
-                                        <span>{String(index + 1).padStart(2, '0')}</span>
+                                    <div className="closet-item-frame">
+                                        <div className="closet-item-image">
+                                            <ClothingImage item={item} />
+                                        </div>
+                                        <button
+                                            aria-label={`Delete ${item.analysis.name} from your wardrobe`}
+                                            className="closet-item-delete"
+                                            disabled={deletingItemId === item.id}
+                                            onClick={() => deleteClothingItem(item)}
+                                            type="button"
+                                        >
+                                            <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+                                                <path d="m7 7 10 10M17 7 7 17" />
+                                            </svg>
+                                        </button>
+                                        <div className="closet-item-caption">
+                                            <h2>{item.analysis.name}</h2>
+                                        </div>
                                     </div>
                                 </article>
                             ))}
@@ -261,6 +447,7 @@ function BodyScanner() {
                                                     ) : null;
                                                 })}
                                             </div>
+                                            <OutfitPreview outfit={outfit} />
                                         </article>
                                     ))}
                                 </div>

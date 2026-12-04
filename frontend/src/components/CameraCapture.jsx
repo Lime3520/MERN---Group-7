@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { getAuthorizationHeader } from '../utils/auth.js';
 import './cameraCapture.css';
 
 function getCameraErrorMessage(error) {
@@ -133,7 +134,7 @@ function CameraCapture() {
             const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
             const response = await fetch(`${apiBaseUrl}/clothing/analyze`, {
                 method: 'POST',
-                headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` },
+                headers: { Authorization: getAuthorizationHeader() },
                 body: formData,
             });
             const result = await response.json().catch(() => ({}));
