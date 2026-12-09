@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import Body from './components/body.jsx';
 import BodyScanner from './components/BodyScanner.jsx';
 import CameraCapture from './components/CameraCapture.jsx';
+import GeminiImageTest from './components/GeminiImageTest.jsx';
+import PasswordReset from './components/PasswordReset.jsx';
 import './App.css';
 
 function App() {
     const currentPath = window.location.pathname;
     const isVerifyEmailPage = currentPath === '/verify-email';
+    const isPasswordResetPage = currentPath === '/reset-password';
     const hasAuthToken = Boolean(sessionStorage.getItem('authToken'));
     const verificationStarted = useRef(false);
     const [verification, setVerification] = useState({
@@ -85,6 +88,14 @@ function App() {
                 </section>
             </main>
         );
+    }
+
+    if (isPasswordResetPage) {
+        return <PasswordReset />;
+    }
+
+    if (currentPath === '/gemini-image-test') {
+        return <GeminiImageTest />;
     }
 
     if (currentPath === '/' && hasAuthToken) {

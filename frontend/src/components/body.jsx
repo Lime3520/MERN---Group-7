@@ -21,7 +21,9 @@ const fashionSlideDuration = 40;
 const fashionSlideInterval = fashionSlideDuration / fashionImages.length;
 
 function Body() {
-    const [authMode, setAuthMode] = useState(null);
+    const [authMode, setAuthMode] = useState(() => (
+        new URLSearchParams(window.location.search).get('auth') === 'login' ? 'login' : null
+    ));
     const [checkerBurst, setCheckerBurst] = useState(0);
 
     useEffect(() => {

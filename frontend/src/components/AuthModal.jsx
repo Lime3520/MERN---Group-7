@@ -2,12 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import fitdWhiteLogo from "../assets/Fit'd_White.png";
 import './authModal.css';
 
+let googleSignInHandler = null;
+let initializedGoogleClientId = '';
+
 function AuthModal({ mode, onClose, onSwitch }) {
     const dialogRef = useRef(null);
+    const googleButtonRef = useRef(null);
     const isSignup = mode === 'signup';
+    const isForgotPassword = mode === 'forgot-password';
+    const isLogin = !isSignup && !isForgotPassword;
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [googleButtonError, setGoogleButtonError] = useState('');
+    const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
 
     useEffect(() => {
         const dialog = dialogRef.current;
@@ -25,18 +33,139 @@ function AuthModal({ mode, onClose, onSwitch }) {
     useEffect(() => {
         setError('');
         setSuccess('');
+        setGoogleButtonError('');
     }, [mode]);
+
+    useEffect(() => {
+        if (!isLogin || !googleButtonRef.current) {
+            return undefined;
+        }
+
+        if (!googleClientId) {
+            setGoogleButtonError('Google sign-in is not configured for this site.');
+            return undefined;
+        }
+
+        const scriptUrl = 'https://accounts.google.com/gsi/client';
+        let script = document.querySelector(`script[src="${scriptUrl}"]`);
+        let active = true;
+
+        const handleGoogleCredential = async (googleResponse) => {
+            if (!active) {
+                return;
+            }
+            if (!googleResponse?.credential) {
+                setError('Google did not return a sign-in credential. Please try again.');
+                return;
+            }
+
+            setError('');
+            setSuccess('');
+            setIsSubmitting(true);
+
+            try {
+                const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+                const response = await fetch(`${apiBaseUrl}/auth/google`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ credential: googleResponse.credential }),
+                });
+                const result = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    setError(result.error || result.message || 'Google sign-in could not be completed.');
+                    return;
+                }
+
+                if (!result.token || typeof result.user?.username !== 'string' || !result.user.username.trim()) {
+                    throw new Error('The server did not return a complete sign-in response.');
+                }
+
+                sessionStorage.setItem('authToken', result.token);
+                sessionStorage.setItem('authUsername', result.user.username);
+                window.location.assign('/scanner');
+            } catch (requestError) {
+                setError(
+                    requestError instanceof TypeError
+                        ? 'Could not connect to the server.'
+                        : requestError.message
+                );
+            } finally {
+                setIsSubmitting(false);
+            }
+        };
+        googleSignInHandler = handleGoogleCredential;
+
+        const renderGoogleButton = () => {
+            if (!active || !window.google?.accounts?.id || !googleButtonRef.current) {
+                return;
+            }
+
+            if (initializedGoogleClientId !== googleClientId) {
+                window.google.accounts.id.initialize({
+                    client_id: googleClientId,
+                    callback: (googleResponse) => googleSignInHandler?.(googleResponse),
+                });
+                initializedGoogleClientId = googleClientId;
+            }
+            window.google.accounts.id.renderButton(googleButtonRef.current, {
+                theme: 'outline',
+                size: 'large',
+                text: 'signin_with',
+                shape: 'pill',
+                width: Math.min(328, Math.floor(googleButtonRef.current.clientWidth || 328)),
+            });
+        };
+
+        const onScriptError = () => {
+            if (active) {
+                setGoogleButtonError('Google sign-in could not be loaded. Please use email and password.');
+            }
+        };
+
+        if (window.google?.accounts?.id) {
+            renderGoogleButton();
+            return () => {
+                active = false;
+                if (googleSignInHandler === handleGoogleCredential) {
+                    googleSignInHandler = null;
+                }
+            };
+        }
+
+        if (!script) {
+            script = document.createElement('script');
+            script.src = scriptUrl;
+            script.async = true;
+            script.defer = true;
+        }
+
+        script.addEventListener('load', renderGoogleButton);
+        script.addEventListener('error', onScriptError);
+        if (!script.isConnected) {
+            document.head.appendChild(script);
+        }
+
+        return () => {
+            active = false;
+            if (googleSignInHandler === handleGoogleCredential) {
+                googleSignInHandler = null;
+            }
+            script.removeEventListener('load', renderGoogleButton);
+            script.removeEventListener('error', onScriptError);
+        };
+    }, [googleClientId, isLogin]);
 
     async function handleSubmit(event) {
         event.preventDefault();
         const formData = new FormData(event.currentTarget);
-        const payload = {
-            email: formData.get('email'),
-            password: formData.get('password'),
-        };
+        const payload = { email: formData.get('email') };
 
         if (isSignup) {
             payload.username = formData.get('username');
+        }
+        if (!isForgotPassword) {
+            payload.password = formData.get('password');
         }
 
         setError('');
@@ -45,7 +174,8 @@ function AuthModal({ mode, onClose, onSwitch }) {
 
         try {
             const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
-            const response = await fetch(`${apiBaseUrl}/auth/${isSignup ? 'register' : 'login'}`, {
+            const endpoint = isSignup ? 'register' : isForgotPassword ? 'forgot-password' : 'login';
+            const response = await fetch(`${apiBaseUrl}/auth/${endpoint}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
@@ -59,6 +189,8 @@ function AuthModal({ mode, onClose, onSwitch }) {
 
             if (isSignup) {
                 setSuccess(result.message || 'Account created. Check your email to verify it.');
+            } else if (isForgotPassword) {
+                setSuccess(result.message || 'If an eligible account exists, a password reset email has been sent.');
             } else {
                 if (!result.token) {
                     throw new Error('The server did not return an authentication token.');
@@ -127,12 +259,18 @@ function AuthModal({ mode, onClose, onSwitch }) {
                         <img alt="Fit'd" src={fitdWhiteLogo} />
                     </div>
                     <h2 id="auth-title">
-                        {isSignup ? 'Create an account' : 'Welcome back'}
+                        {isSignup
+                            ? 'Create an account'
+                            : isForgotPassword
+                                ? 'Forgot your password?'
+                                : 'Welcome back'}
                     </h2>
                     <p className="auth-description">
                         {isSignup
                             ? 'Find inspiration and save the things you love.'
-                            : 'Log in to pick up where you left off.'}
+                            : isForgotPassword
+                                ? 'Enter your email and we’ll send a link to reset your password.'
+                                : 'Log in to pick up where you left off.'}
                     </p>
 
                     <form className="auth-form" onSubmit={handleSubmit}>
@@ -153,15 +291,28 @@ function AuthModal({ mode, onClose, onSwitch }) {
                             required
                             type="email"
                         />
-                        <input
-                            aria-label="Password"
-                            autoComplete={isSignup ? 'new-password' : 'current-password'}
-                            minLength={isSignup ? 8 : undefined}
-                            name="password"
-                            placeholder="Password"
-                            required
-                            type="password"
-                        />
+                        {!isForgotPassword && (
+                            <>
+                                <input
+                                    aria-label="Password"
+                                    autoComplete={isSignup ? 'new-password' : 'current-password'}
+                                    minLength={isSignup ? 8 : undefined}
+                                    name="password"
+                                    placeholder="Password"
+                                    required
+                                    type="password"
+                                />
+                                {isLogin && (
+                                    <button
+                                        className="auth-forgot-button"
+                                        onClick={() => onSwitch('forgot-password')}
+                                        type="button"
+                                    >
+                                        Forgot password?
+                                    </button>
+                                )}
+                            </>
+                        )}
                         <div className="auth-submit-control">
                             <svg
                                 aria-hidden="true"
@@ -199,22 +350,33 @@ function AuthModal({ mode, onClose, onSwitch }) {
                                 type="submit"
                             >
                                 {isSubmitting
-                                    ? (isSignup ? 'Creating account...' : 'Logging in...')
-                                    : (isSignup ? 'Create account' : 'Log In')}
+                                    ? (isSignup ? 'Creating account...' : isForgotPassword ? 'Sending link...' : 'Logging in...')
+                                    : (isSignup ? 'Create account' : isForgotPassword ? 'Send reset link' : 'Log In')}
                             </button>
                         </div>
                     </form>
+
+                    {isLogin && (
+                        <div className="auth-google-section">
+                            <div className="auth-google-button" ref={googleButtonRef} />
+                            {googleButtonError && (
+                                <p className="auth-feedback auth-error" role="status">{googleButtonError}</p>
+                            )}
+                        </div>
+                    )}
 
                     {error && <p className="auth-feedback auth-error" role="alert">{error}</p>}
                     {success && <p className="auth-feedback auth-success" role="status">{success}</p>}
 
                     <p className="auth-switch">
-                        {isSignup ? 'Already a member?' : 'New here?'}{' '}
+                        {isForgotPassword
+                            ? 'Remember your password?'
+                            : isSignup ? 'Already a member?' : 'New here?'}{' '}
                         <button
-                            onClick={handleSwitch}
+                            onClick={isForgotPassword ? () => onSwitch('login') : handleSwitch}
                             type="button"
                         >
-                            {isSignup ? 'Log in' : 'Sign up'}
+                            {isForgotPassword ? 'Sign in' : isSignup ? 'Log in' : 'Sign up'}
                         </button>
                     </p>
                 </div>

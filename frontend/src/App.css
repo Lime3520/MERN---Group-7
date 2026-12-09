@@ -211,6 +211,51 @@
   color: inherit;
 }
 
+.password-reset-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 24px;
+  text-align: left;
+}
+
+.password-reset-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.password-reset-form input {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #888;
+  border-radius: 4px;
+  font: inherit;
+}
+
+.password-reset-form button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 4px;
+  background: #1a3eca;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.password-reset-form button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.password-reset-error {
+  color: #a91e2b;
+}
+
+.password-reset-success {
+  color: #236b43;
+}
+
 @media (max-width: 600px) {
   .verification-page {
     min-height: 100svh;

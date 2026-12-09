@@ -99,6 +99,7 @@ test('image service sends selected garment photos and returns generated image by
   const image = Buffer.from('wardrobe-photo');
   const generated = Buffer.from('generated-preview');
   const client = { interactions: { create: async (request, options) => {
+    assert.equal(request.api_version, 'v1beta');
     assert.equal(request.model, 'gemini-nano-banana-2.1');
     assert.deepEqual(request.response_modalities, ['image']);
     assert.equal(request.input.length, 2);
@@ -180,10 +181,16 @@ test('response validation rejects malformed contracts', () => {
 });
 
 test('Gemini errors and malformed JSON become controlled 502 errors', async () => {
-  const broken = { models: { generateContent: async () => { throw new Error('private provider details'); } } };
-  await assert.rejects(generateOutfits(items, preferences, broken), {
-    statusCode: 502, message: 'Gemini could not generate outfits. Please try again.'
-  });
+  const providerError = new Error('private provider details');
+  const broken = { models: { generateContent: async () => { throw providerError; } } };
+  const logger = mock.method(console, 'error', () => {});
+  try {
+    await assert.rejects(generateOutfits(items, preferences, broken), {
+      statusCode: 502, message: 'Gemini could not generate outfits. Please try again.'
+    });
+    assert.deepEqual(logger.mock.calls[0].arguments, ['Gemini outfit generation failed:', providerError]);
+  } finally { logger.mock.restore(); }
+
   const malformed = { models: { generateContent: async () => ({ text: 'not JSON' }) } };
   await assert.rejects(generateOutfits(items, preferences, malformed), { statusCode: 502 });
 });

@@ -138,6 +138,24 @@
     outline: none;
 }
 
+.auth-forgot-button {
+    justify-self: end;
+    margin-top: -8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #1a3eca;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    text-decoration: underline;
+}
+
+.auth-forgot-button:focus-visible {
+    outline: 2px solid #28578a;
+    outline-offset: 2px;
+}
+
 .auth-submit-control {
     position: relative;
     display: grid;
@@ -197,6 +215,16 @@
     margin: 14px 0 0;
     font-size: 13px;
     line-height: 1.5;
+}
+
+.auth-google-section {
+    margin-top: 12px;
+}
+
+.auth-google-button {
+    display: flex;
+    min-height: 40px;
+    justify-content: center;
 }
 
 .auth-error {

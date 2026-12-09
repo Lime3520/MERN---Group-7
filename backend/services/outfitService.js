@@ -1,3 +1,5 @@
+const { readFile } = require('node:fs/promises');
+const path = require('node:path');
 const { getGeminiClient } = require('../config/gemini');
 const { compactWardrobe, outfitResponseSchema, validateOutfitResponse } = require('../utils/outfitGeneration');
 
@@ -37,7 +39,8 @@ exports.generateOutfits = async (items, preferences, client) => {
         httpOptions: { timeout: 30000 }
       }
     });
-  } catch {
+  } catch (cause) {
+    console.error('Gemini outfit generation failed:', cause);
     const error = new Error('Gemini could not generate outfits. Please try again.');
     error.statusCode = 502;
     throw error;
@@ -94,6 +97,7 @@ exports.generateOutfitImage = async (items, client) => {
   let response;
   try {
     response = await ai.interactions.create({
+      api_version: 'v1beta',
       model: process.env.GEMINI_IMAGE_MODEL || 'gemini-nano-banana-2.1',
       input,
       response_modalities: ['image']
@@ -126,4 +130,14 @@ exports.generateOutfitImage = async (items, client) => {
     image,
     mimeType: allowedMimeTypes.has(generatedImage.mime_type) ? generatedImage.mime_type : 'image/png'
   };
+};
+
+exports.generateGenericImageTest = async (client) => {
+  const imagePath = path.resolve(__dirname, '../../frontend/src/assets/generic_1.jpg');
+  const image = await readFile(imagePath);
+  return exports.generateOutfitImage([{
+    image,
+    mimeType: 'image/jpeg',
+    analysis: {}
+  }], client);
 };

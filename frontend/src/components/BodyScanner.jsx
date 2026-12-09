@@ -1,8 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { getAuthorizationHeader } from '../utils/auth.js';
+import { resizeImageForWorker } from '../utils/resizeImageForWorker.js';
 import './bodyScanner.css';
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+const outfitImagePrompt = [
+    'Create a high-quality fashion ecommerce catalog photograph of one complete outfit on a single gender-neutral mannequin.',
+    'Show the mannequin head-to-toe in a clear three-quarter view, with a relaxed neutral pose that keeps the garments visible.',
+    'The mannequin must have a smooth, blank, featureless face and head, with no hair or human physical features.',
+    'Use every garment shown in the reference images, and use only those garments.',
+    'Do not omit, duplicate, replace, redesign, or invent any clothing item or accessory.',
+    'Preserve each garment’s exact visible colors, patterns, materials, cut, silhouette, and distinctive details.',
+    'Place each provided garment where it belongs: tops on the torso, bottoms on the legs, outerwear layered naturally, and footwear on the feet.',
+    'If the references do not provide a garment for part of the body, leave that area uncovered rather than inventing clothing.',
+    'Use a plain seamless light gray studio background, soft balanced lighting, a clean composition, and sharp realistic fabric detail.',
+    'Do not add props, captions, text, or watermarks.'
+].join(' ');
+const maxOutfitReferenceImages = 4;
 
 const stylePresets = [
     { value: 'professional', label: 'Professional' },
@@ -58,12 +72,13 @@ function ClothingImage({ item }) {
         : <span aria-label="Loading photo" className="closet-image-loading" />;
 }
 
-function OutfitPreview({ outfit }) {
+function OutfitPreview({ outfit, clothingItems }) {
     const [imageUrl, setImageUrl] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
     const requestRef = useRef(null);
     const imageUrlRef = useRef('');
+    const hasTooManyItems = outfit.clothingIds.length > maxOutfitReferenceImages;
 
     useEffect(() => () => {
         requestRef.current?.abort();
@@ -74,19 +89,45 @@ function OutfitPreview({ outfit }) {
     }, []);
 
     async function generatePreview() {
+        if (hasTooManyItems) {
+            setError(`Cloudflare previews support up to ${maxOutfitReferenceImages} clothing items.`);
+            return;
+        }
+
         const controller = new AbortController();
         requestRef.current = controller;
         setIsLoading(true);
         setError('');
 
         try {
-            const response = await fetch(`${apiBaseUrl}/outfits/visualize`, {
+            const authorization = getAuthorizationHeader();
+            const body = new FormData();
+            body.set('prompt', outfitImagePrompt);
+
+            for (const [index, clothingId] of outfit.clothingIds.entries()) {
+                const item = clothingItems.find((clothing) => clothing.id === clothingId);
+                if (!item) {
+                    throw new Error('A clothing item in this outfit is no longer available.');
+                }
+
+                const referenceResponse = await fetch(`${apiBaseUrl}/clothing/${clothingId}/image`, {
+                    headers: { Authorization: authorization },
+                    signal: controller.signal,
+                });
+                if (!referenceResponse.ok) {
+                    throw new Error('A clothing reference image could not be loaded.');
+                }
+
+                const resizedImage = await resizeImageForWorker(await referenceResponse.blob());
+                body.append('image', resizedImage, `outfit-item-${index + 1}.jpg`);
+            }
+
+            const response = await fetch(`${apiBaseUrl}/images/generate`, {
                 method: 'POST',
                 headers: {
-                    Authorization: getAuthorizationHeader(),
-                    'Content-Type': 'application/json',
+                    Authorization: authorization,
                 },
-                body: JSON.stringify({ clothingIds: outfit.clothingIds }),
+                body,
                 signal: controller.signal,
             });
 
@@ -121,13 +162,18 @@ function OutfitPreview({ outfit }) {
 
     return (
         <div className="outfit-preview">
-            <button disabled={isLoading} onClick={generatePreview} type="button">
-                {isLoading ? 'Creating preview…' : imageUrl ? 'Regenerate model preview' : 'Generate model preview'}
+            <button disabled={isLoading || hasTooManyItems} onClick={generatePreview} type="button">
+                {isLoading ? 'Creating preview…' : imageUrl ? 'Regenerate AI preview' : 'Generate AI preview'}
             </button>
+            {hasTooManyItems && (
+                <p className="wardrobe-error">
+                    Cloudflare previews support up to {maxOutfitReferenceImages} clothing items.
+                </p>
+            )}
             {error && <p aria-live="assertive" className="wardrobe-error">{error}</p>}
             {imageUrl && (
                 <img
-                    alt={`${outfit.name} on a gray, hairless androgynous mannequin`}
+                    alt={`${outfit.name} generated from the wardrobe reference photos`}
                     src={imageUrl}
                 />
             )}
@@ -447,7 +493,7 @@ function BodyScanner() {
                                                     ) : null;
                                                 })}
                                             </div>
-                                            <OutfitPreview outfit={outfit} />
+                                            <OutfitPreview clothingItems={clothingItems} outfit={outfit} />
                                         </article>
                                     ))}
                                 </div>

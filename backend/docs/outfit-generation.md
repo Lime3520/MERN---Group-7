@@ -76,13 +76,15 @@ Fewer than the requested number is valid when accompanied by a message. If no su
 
 ## Outfit image previews
 
-The client can request a preview for an individual suggestion with `POST /api/outfits/visualize`:
+The client can request a preview for an individual suggestion with `POST /api/outfits/visualize`. Image generation uses the Gemini Interactions API `v1beta` endpoint because `response_modalities` is only supported there:
 
 ```json
 { "clothingIds": ["000000000000000000000001", "000000000000000000000002"] }
 ```
 
 The endpoint verifies that every clothing ID belongs to the authenticated user, sends those saved garment photos as references to Gemini’s `gemini-nano-banana-2.1` image model, and returns the generated image bytes. The prompt requests a full-body androgynous mannequin with a featureless gray head and no hair, wearing only the referenced garments against a plain gray background. The generated preview is not persisted. Set `GEMINI_IMAGE_MODEL` to override the default image model. Reference photos must total no more than 14 MiB; invalid requests receive 400, photos not owned by the user receive 404, oversized photos receive 413, and generation failures receive 502.
+
+For isolated Gemini image-generation diagnostics, `POST /api/outfits/test-image` remains unauthenticated and always uses `frontend/src/assets/generic_1.jpg`; it accepts no image input and is limited to five requests per 15-minute process window. The `/gemini-image-test` page now tests the separate Cloudflare text-to-image endpoint described in `image-generation.md`.
 
 ## Validation
 
